@@ -3,7 +3,7 @@ name: Build tt-rss-android APK
 on:
   schedule:
     - cron: '0 20 * * *'
-  workflow_dispatch: {}
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -11,14 +11,16 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - id: check
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           SHA=$(git ls-remote https://github.com/tt-rss/tt-rss-android.git refs/heads/master | cut -f1)
-          echo "tag=ttrss-${SHA:0:8}" >> "$GITHUB_OUTPUT"
-          gh release view "ttrss-${SHA:0:8}" --repo "${{ github.repository }}" &>/dev/null \
+          TAG="ttrss-${SHA:0:8}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          gh release view "$TAG" &>/dev/null \
             && echo "skip=true" >> "$GITHUB_OUTPUT" \
             || echo "skip=false" >> "$GITHUB_OUTPUT"
 
@@ -27,11 +29,6 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          echo $ANDROID_HOME
-          ls "$ANDROID_HOME/"
-          ls "$ANDROID_HOME/build-tools/"
-          echo "$JAVA_HOME_21_X64"
-
           export JAVA_HOME="$JAVA_HOME_21_X64"
 
           git clone --depth 1 https://github.com/tt-rss/tt-rss-android.git src
@@ -44,9 +41,7 @@ jobs:
             --ks /tmp/k.jks --ks-pass "pass:$KEYSTORE_PASS" \
             --out ../org.fox.ttrss-release-signed.apk \
             org.fox.ttrss/build/outputs/apk/release/org.fox.ttrss-release-unsigned.apk
+          cd ..
 
-      - if: steps.check.outputs.skip == 'false'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.check.outputs.tag }}
-          files: org.fox.ttrss-release-signed.apk
+          gh release create "${{ steps.check.outputs.tag }}" org.fox.ttrss-release-signed.apk \
+            --title "${{ steps.check.outputs.tag }}"
