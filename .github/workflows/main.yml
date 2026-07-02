@@ -17,6 +17,8 @@ jobs:
     steps:
       - id: check
         run: |
+          echo "$JAVA_HOME_21_X64"
+          echo "$JAVA_HOME"
           SHA=$(git ls-remote https://github.com/tt-rss/tt-rss-android.git refs/heads/master | cut -f1)
           TAG="ttrss-${SHA:0:8}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
