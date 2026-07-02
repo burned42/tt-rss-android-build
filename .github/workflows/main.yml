@@ -1,0 +1,52 @@
+name: Build tt-rss-android APK
+
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA=$(git ls-remote https://github.com/tt-rss/tt-rss-android.git refs/heads/master | cut -f1)
+          echo "tag=ttrss-${SHA:0:8}" >> "$GITHUB_OUTPUT"
+          gh release view "ttrss-${SHA:0:8}" --repo "${{ github.repository }}" &>/dev/null \
+            && echo "skip=true" >> "$GITHUB_OUTPUT" \
+            || echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - if: steps.check.outputs.skip == 'false'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          echo $ANDROID_HOME
+          ls "$ANDROID_HOME/"
+          ls "$ANDROID_HOME/build-tools/"
+          echo "$JAVA_HOME_21_X64"
+
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+
+          git clone --depth 1 https://github.com/tt-rss/tt-rss-android.git src
+          cd src
+          ./gradlew assembleRelease
+
+          echo "$KEYSTORE_BASE64" | base64 -d > /tmp/k.jks
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks /tmp/k.jks --ks-pass "pass:$KEYSTORE_PASS" \
+            --out ../org.fox.ttrss-release-signed.apk \
+            org.fox.ttrss/build/outputs/apk/release/org.fox.ttrss-release-unsigned.apk
+
+      - if: steps.check.outputs.skip == 'false'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.check.outputs.tag }}
+          files: org.fox.ttrss-release-signed.apk
