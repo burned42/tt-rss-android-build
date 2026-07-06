@@ -15,18 +15,23 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - id: check
+      - name: Check for new commits in upstream repo
+        id: check
         run: |
-          echo "$JAVA_HOME_21_X64"
-          echo "$JAVA_HOME"
           SHA=$(git ls-remote https://github.com/tt-rss/tt-rss-android.git refs/heads/master | cut -f1)
           TAG="ttrss-${SHA:0:8}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          gh release view "$TAG" &>/dev/null \
-            && echo "skip=true" >> "$GITHUB_OUTPUT" \
-            || echo "skip=false" >> "$GITHUB_OUTPUT"
 
-      - if: steps.check.outputs.skip == 'false'
+          if gh release view "$TAG" &>/dev/null; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice:: Found release $TAG for latest commit $SHA => Skipping build step"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "::notice:: Found new commit $SHA => Build release $TAG"
+          fi
+
+      - name: Build APK
+        if: steps.check.outputs.skip == 'false'
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
